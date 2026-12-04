@@ -102,7 +102,7 @@ set_website_framed(False)
 def find_player(state: State, player_name: str) -> Player:
     """Finds a player by name."""
     for player in state.players:
-        if player.name == player_name:
+        if player.name == player_name and str(player.season) == state.selected_season:
             return player
 
     return state.players[0]
@@ -146,7 +146,9 @@ def player_select(state: State) -> Page:
     player_names = []
 
     for player in state.players:
-        player_names.append(player.name)
+        if str(player.season) == state.selected_season:
+            if player.name not in player_names:
+                player_names.append(player.name)
 
     return Page(state, [
         Header("Choose Your Players"),
@@ -207,38 +209,28 @@ def results(state: State) -> Page:
 
     return Page(state, [
         Header("Player Comparison Results"),
+        Text("Season: " + state.selected_season),
+        Text(player1.name + " vs " + player2.name),
 
-        Text("Player 1: " + player1.name),
-        Text("Player 2: " + player2.name),
-
-        Header("Statistics"),
-
-        Text("Batting Average"),
-        Text(str(player1.batting_average) + " vs " +
-             str(player2.batting_average)),
+        Header("Statistics (Player 1 vs Player 2)"),
+        Text("Batting Average: " + str(player1.batting_average) +
+             " vs " + str(player2.batting_average)),
         Text("Higher: " + compare_stat(
             player1.batting_average, player2.batting_average)),
-
-        Text("Home Runs"),
-        Text(str(player1.home_runs) + " vs " +
-             str(player2.home_runs)),
+        Text("Home Runs: " + str(player1.home_runs) +
+             " vs " + str(player2.home_runs)),
         Text("Higher: " + compare_stat(
             player1.home_runs, player2.home_runs)),
-
-        Text("Runs Batted In"),
-        Text(str(player1.rbi) + " vs " + str(player2.rbi)),
+        Text("Runs Batted In: " + str(player1.rbi) +
+             " vs " + str(player2.rbi)),
         Text("Higher: " + compare_stat(player1.rbi, player2.rbi)),
-
-        Text("On Base Percentage"),
-        Text(str(player1.obp) + " vs " + str(player2.obp)),
+        Text("On Base Percentage: " + str(player1.obp) +
+             " vs " + str(player2.obp)),
         Text("Higher: " + compare_stat(player1.obp, player2.obp)),
-
-        Text("Slugging Percentage"),
-        Text(str(player1.slg) + " vs " + str(player2.slg)),
+        Text("Slugging Percentage: " + str(player1.slg) +
+             " vs " + str(player2.slg)),
         Text("Higher: " + compare_stat(player1.slg, player2.slg)),
-
-        Text("OPS"),
-        Text(str(player1.ops) + " vs " + str(player2.ops)),
+        Text("OPS: " + str(player1.ops) + " vs " + str(player2.ops)),
         Text("Higher: " + compare_stat(player1.ops, player2.ops)),
 
         Button("View Player Details", "player_details"),
@@ -277,13 +269,18 @@ def player_details(state: State) -> Page:
 @route
 def player_list(state: State) -> Page:
     """Shows all available players."""
-    content = [Header("Available MLB Players")]
+    content = [
+        Header("Available MLB Players"),
+        Text("Season: " + state.selected_season)
+    ]
 
     for player in state.players:
-        content.append(Text(player.name))
-        content.append(Text("Season: " + str(player.season)))
-        content.append(Text("AVG: " + str(player.batting_average)))
-        content.append(Text("Home Runs: " + str(player.home_runs)))
+        if str(player.season) == state.selected_season:
+            content.append(Text(
+                player.name + " | AVG: " + str(player.batting_average) +
+                " | HR: " + str(player.home_runs) +
+                " | RBI: " + str(player.rbi)
+            ))
 
     content.append(Button("Compare Players", "player_select"))
     content.append(Button("Home", "index"))
@@ -298,22 +295,36 @@ def player_list(state: State) -> Page:
 @route
 def stat_leaders(state: State) -> Page:
     """Finds the top players in stats."""
-    highest_home_runs = state.players[0]
-    highest_average = state.players[0]
-
+    season_players = []
     for player in state.players:
+        if str(player.season) == state.selected_season:
+            season_players.append(player)
+
+    highest_home_runs = season_players[0]
+    highest_average = season_players[0]
+    highest_ops = season_players[0]
+
+    for player in season_players:
         if player.home_runs > highest_home_runs.home_runs:
             highest_home_runs = player
 
         if player.batting_average > highest_average.batting_average:
             highest_average = player
 
+        if player.ops > highest_ops.ops:
+            highest_ops = player
+
     return Page(state, [
         Header("Stat Leaders"),
-        Text("Home Run Leader: " + highest_home_runs.name),
-        Text("Home Runs: " + str(highest_home_runs.home_runs)),
-        Text("Batting Average Leader: " + highest_average.name),
-        Text("Batting Average: " + str(highest_average.batting_average)),
+        Text("Season: " + state.selected_season),
+        Header("Home Run Leader"),
+        Text(highest_home_runs.name + " | " +
+             str(highest_home_runs.home_runs) + " home runs"),
+        Header("Batting Average Leader"),
+        Text(highest_average.name + " | AVG: " +
+             str(highest_average.batting_average)),
+        Header("OPS Leader"),
+        Text(highest_ops.name + " | OPS: " + str(highest_ops.ops)),
         Button("View All Players", "player_list"),
         Button("Compare Players", "player_select"),
         Button("Home", "index")

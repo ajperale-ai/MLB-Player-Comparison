@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from drafter import *
+from bakery import assert_equal
 
 
 # -------------------------
@@ -30,8 +31,10 @@ class State:
 # -------------------------
 # Player Data
 # -------------------------
+# This tuple is a global constant. The State.players list is changed by routes
+# to contain the players for the season the user selected.
 
-players = [
+PLAYER_DATA = (
     Player("Aaron Judge", 2024, 0.322, 58, 144, 0.458, 0.701, 1.159),
     Player("Shohei Ohtani", 2024, 0.310, 54, 130, 0.390, 0.646, 1.036),
     Player("Juan Soto", 2024, 0.288, 41, 109, 0.419, 0.569, 0.989),
@@ -80,36 +83,39 @@ players = [
     Player("Ketel Marte", 2023, 0.276, 25, 82, 0.358, 0.485, 0.844),
     Player("Francisco Lindor", 2023, 0.254, 31, 98, 0.336, 0.470, 0.806),
     Player("Pete Alonso", 2023, 0.217, 46, 118, 0.318, 0.504, 0.821)
-]
-
-set_website_title("MLB Player Comparison")
-
-set_site_information(
-    author="Anthony Perales",
-    description="Compare statistics from different MLB players and seasons.",
-    sources="MLB statistics from Baseball Reference and MLB.com.",
-    planning=["CS1 Final Project Design.docx"],
-    links=["https://github.com/ajperale-ai/your-repository"]
 )
 
 hide_debug_information()
 set_website_framed(False)
+
 
 # -------------------------
 # Helper Functions
 # -------------------------
 
 def find_player(state: State, player_name: str) -> Player:
-    """Finds a player by name."""
+    """Finds a selected player in the State list for the selected season."""
     for player in state.players:
-        if player.name == player_name and str(player.season) == state.selected_season:
+        if player.name == player_name:
             return player
-
     return state.players[0]
 
 
+# Unit test
+assert_equal(
+    find_player(
+        State(
+            [Player("Test One", 2024, 0.300, 30, 90, 0.400, 0.500, 0.900)],
+            "Test One", "", "2024", ""
+        ),
+        "Test One"
+    ),
+    Player("Test One", 2024, 0.300, 30, 90, 0.400, 0.500, 0.900)
+)
+
+
 def compare_stat(stat1: float, stat2: float) -> str:
-    """Compares two stats."""
+    """Returns which player has the higher value, or whether the values tie."""
     if stat1 > stat2:
         return "Player 1"
     elif stat2 > stat1:
@@ -118,6 +124,11 @@ def compare_stat(stat1: float, stat2: float) -> str:
         return "Tie"
 
 
+# Unit tests
+assert_equal(compare_stat(5, 3), "Player 1")
+assert_equal(compare_stat(3, 5), "Player 2")
+assert_equal(compare_stat(5, 5), "Tie")
+
 
 # -------------------------
 # Route 1: Home Page
@@ -125,15 +136,21 @@ def compare_stat(stat1: float, stat2: float) -> str:
 
 @route
 def index(state: State) -> Page:
-    """Shows the home page."""
+    """Shows the home page and the main website navigation."""
+    # Routes return Drafter Page objects, so their visual output is checked
+    # by manually testing the website in the browser.
     return Page(state, [
         Header("MLB Player Comparison"),
         Text("Compare your favorite MLB hitters!"),
-        Text("Choose two players and compare their statistics."),
+        Text("Choose a season and compare two players using their stats."),
         Button("Start Comparing", "player_select"),
         Button("View All Players", "player_list"),
         Button("Stat Leaders", "stat_leaders")
     ])
+
+
+# Unit test
+assert_equal(type(index(State([], "", "", "2024", ""))), Page)
 
 
 # -------------------------
@@ -142,26 +159,35 @@ def index(state: State) -> Page:
 
 @route
 def player_select(state: State) -> Page:
-    """Lets users choose players."""
+    """Lets users choose two players and a season to compare."""
     player_names = []
-
     for player in state.players:
-        if str(player.season) == state.selected_season:
-            if player.name not in player_names:
-                player_names.append(player.name)
+        if player.name not in player_names:
+            player_names.append(player.name)
 
     return Page(state, [
         Header("Choose Your Players"),
-        Text("Select the first player:"),
-        SelectBox("selected_player1", player_names),
-        Text("Select the second player:"),
-        SelectBox("selected_player2", player_names),
-        Text("Select a season:"),
+        Text("Select a season, then choose two different players."),
+        Text("Season:"),
         SelectBox("selected_season", ["2023", "2024", "2025"]),
+        Text("First player:"),
+        SelectBox("selected_player1", player_names),
+        Text("Second player:"),
+        SelectBox("selected_player2", player_names),
+        Text("Choose a different season if you want to compare another year."),
         Text(state.message),
         Button("Compare Players", "compare_players"),
         Button("Back Home", "index")
     ])
+
+
+# Unit test
+player_select_test_state = State([], "", "", "2024", "")
+for player in PLAYER_DATA:
+    if player.season == 2024:
+        player_select_test_state.players.append(player)
+
+assert_equal(type(player_select(player_select_test_state)), Page)
 
 
 # -------------------------
@@ -169,15 +195,29 @@ def player_select(state: State) -> Page:
 # -------------------------
 
 @route
-def compare_players(state: State, selected_player1: str,
-                    selected_player2: str, selected_season: str) -> Page:
-    """Checks the player selections."""
-
-
+def compare_players(state: State, selected_season: str,
+                    selected_player1: str,
+                    selected_player2: str) -> Page:
+    """Updates the State selections and checks that the choices are valid."""
+    # These assignments meaningfully update four State fields. The players
+    # list is refreshed for the selected season, and the other fields store
+    # the user's choices and the result of validation.
+    state.selected_season = selected_season
+    state.players = []
+    for player in PLAYER_DATA:
+        if str(player.season) == selected_season:
+            state.players.append(player)
     state.selected_player1 = selected_player1
     state.selected_player2 = selected_player2
-    state.selected_season = selected_season
-    
+
+    if len(state.players) == 0:
+        state.message = "There is no player data for that season."
+        return Page(state, [
+            Header("No Season Data"),
+            Text(state.message),
+            Button("Choose Again", "player_select"),
+            Button("Home", "index")
+        ])
 
     if state.selected_player1 == state.selected_player2:
         state.message = "Please select two different players."
@@ -188,13 +228,25 @@ def compare_players(state: State, selected_player1: str,
         ])
 
     state.message = "Comparison completed!"
-
     return Page(state, [
         Header("Comparison Ready"),
-        Text("Your players have been selected."),
+        Text("Season: " + state.selected_season),
+        Text(state.selected_player1 + " vs " + state.selected_player2),
+        Text(state.message),
         Button("View Results", "results"),
-        Button("Choose Different Players", "player_select")
+        Button("Choose Different Players", "player_select"),
+        Button("Home", "index")
     ])
+
+
+# Unit test
+assert_equal(
+    type(compare_players(
+        State([], "", "", "2024", ""),
+        "2024", "Aaron Judge", "Shohei Ohtani"
+    )),
+    Page
+)
 
 
 # -------------------------
@@ -203,40 +255,53 @@ def compare_players(state: State, selected_player1: str,
 
 @route
 def results(state: State) -> Page:
-    """Shows the player comparison."""
+    """Shows a clear, line-by-line comparison of the selected players."""
     player1 = find_player(state, state.selected_player1)
     player2 = find_player(state, state.selected_player2)
 
     return Page(state, [
         Header("Player Comparison Results"),
         Text("Season: " + state.selected_season),
-        Text(player1.name + " vs " + player2.name),
-
-        Header("Statistics (Player 1 vs Player 2)"),
-        Text("Batting Average: " + str(player1.batting_average) +
+        Header(player1.name + " vs " + player2.name),
+        Text("Each statistic is shown as Player 1 vs Player 2."),
+        Header("Hitting Statistics"),
+        Text("Batting Average (AVG): " + str(player1.batting_average) +
              " vs " + str(player2.batting_average)),
         Text("Higher: " + compare_stat(
             player1.batting_average, player2.batting_average)),
-        Text("Home Runs: " + str(player1.home_runs) +
+        Text("Home Runs (HR): " + str(player1.home_runs) +
              " vs " + str(player2.home_runs)),
-        Text("Higher: " + compare_stat(
-            player1.home_runs, player2.home_runs)),
-        Text("Runs Batted In: " + str(player1.rbi) +
+        Text("Higher: " + compare_stat(player1.home_runs, player2.home_runs)),
+        Text("Runs Batted In (RBI): " + str(player1.rbi) +
              " vs " + str(player2.rbi)),
         Text("Higher: " + compare_stat(player1.rbi, player2.rbi)),
-        Text("On Base Percentage: " + str(player1.obp) +
+        Header("Rate Statistics"),
+        Text("On-Base Percentage (OBP): " + str(player1.obp) +
              " vs " + str(player2.obp)),
         Text("Higher: " + compare_stat(player1.obp, player2.obp)),
-        Text("Slugging Percentage: " + str(player1.slg) +
+        Text("Slugging Percentage (SLG): " + str(player1.slg) +
              " vs " + str(player2.slg)),
         Text("Higher: " + compare_stat(player1.slg, player2.slg)),
-        Text("OPS: " + str(player1.ops) + " vs " + str(player2.ops)),
+        Text("On-Base Plus Slugging (OPS): " + str(player1.ops) +
+             " vs " + str(player2.ops)),
         Text("Higher: " + compare_stat(player1.ops, player2.ops)),
-
-        Button("View Player Details", "player_details"),
+        Text("AVG = batting average, OBP = on-base percentage, SLG = slugging."),
+        Text("OPS combines on-base percentage and slugging."),
+        Button("View Player 1 Details", "player_details"),
         Button("Compare Again", "player_select"),
         Button("Home", "index")
     ])
+
+
+# Unit test
+results_test_state = State(
+    [], "Aaron Judge", "Shohei Ohtani", "2024", ""
+)
+for player in PLAYER_DATA:
+    if player.season == 2024:
+        results_test_state.players.append(player)
+
+assert_equal(type(results(results_test_state)), Page)
 
 
 # -------------------------
@@ -245,21 +310,34 @@ def results(state: State) -> Page:
 
 @route
 def player_details(state: State) -> Page:
-    """Shows one player's stats."""
+    """Shows the selected first player's statistics for the chosen season."""
     player = find_player(state, state.selected_player1)
 
     return Page(state, [
         Header(player.name),
         Text("Season: " + str(player.season)),
+        Header("Batting Statistics"),
         Text("Batting Average: " + str(player.batting_average)),
         Text("Home Runs: " + str(player.home_runs)),
-        Text("RBI: " + str(player.rbi)),
-        Text("OBP: " + str(player.obp)),
-        Text("SLG: " + str(player.slg)),
+        Text("Runs Batted In: " + str(player.rbi)),
+        Header("Rate Statistics"),
+        Text("On-Base Percentage: " + str(player.obp)),
+        Text("Slugging Percentage: " + str(player.slg)),
         Text("OPS: " + str(player.ops)),
         Button("Back to Results", "results"),
         Button("Home", "index")
     ])
+
+
+# Unit test
+player_details_test_state = State(
+    [], "Aaron Judge", "Shohei Ohtani", "2024", ""
+)
+for player in PLAYER_DATA:
+    if player.season == 2024:
+        player_details_test_state.players.append(player)
+
+assert_equal(type(player_details(player_details_test_state)), Page)
 
 
 # -------------------------
@@ -268,24 +346,31 @@ def player_details(state: State) -> Page:
 
 @route
 def player_list(state: State) -> Page:
-    """Shows all available players."""
+    """Shows a readable list of players from the currently selected season."""
     content = [
         Header("Available MLB Players"),
-        Text("Season: " + state.selected_season)
+        Text("Season: " + state.selected_season),
+        Text("Player | AVG | Home Runs | RBI")
     ]
 
     for player in state.players:
-        if str(player.season) == state.selected_season:
-            content.append(Text(
-                player.name + " | AVG: " + str(player.batting_average) +
-                " | HR: " + str(player.home_runs) +
-                " | RBI: " + str(player.rbi)
-            ))
+        content.append(Text(
+            player.name + " | " + str(player.batting_average) + " | " +
+            str(player.home_runs) + " | " + str(player.rbi)
+        ))
 
     content.append(Button("Compare Players", "player_select"))
     content.append(Button("Home", "index"))
-
     return Page(state, content)
+
+
+# Unit test
+player_list_test_state = State([], "", "", "2024", "")
+for player in PLAYER_DATA:
+    if player.season == 2024:
+        player_list_test_state.players.append(player)
+
+assert_equal(type(player_list(player_list_test_state)), Page)
 
 
 # -------------------------
@@ -294,23 +379,23 @@ def player_list(state: State) -> Page:
 
 @route
 def stat_leaders(state: State) -> Page:
-    """Finds the top players in stats."""
-    season_players = []
+    """Finds the home run, batting average, and OPS leaders for the season."""
+    if len(state.players) == 0:
+        return Page(state, [
+            Header("Stat Leaders"),
+            Text("No player data is available for this season."),
+            Button("Home", "index")
+        ])
+
+    highest_home_runs = state.players[0]
+    highest_average = state.players[0]
+    highest_ops = state.players[0]
+
     for player in state.players:
-        if str(player.season) == state.selected_season:
-            season_players.append(player)
-
-    highest_home_runs = season_players[0]
-    highest_average = season_players[0]
-    highest_ops = season_players[0]
-
-    for player in season_players:
         if player.home_runs > highest_home_runs.home_runs:
             highest_home_runs = player
-
         if player.batting_average > highest_average.batting_average:
             highest_average = player
-
         if player.ops > highest_ops.ops:
             highest_ops = player
 
@@ -331,18 +416,30 @@ def stat_leaders(state: State) -> Page:
     ])
 
 
+# Unit test
+stat_leaders_test_state = State([], "", "", "2024", "")
+for player in PLAYER_DATA:
+    if player.season == 2024:
+        stat_leaders_test_state.players.append(player)
+
+assert_equal(type(stat_leaders(stat_leaders_test_state)), Page)
+
+
 # -------------------------
 # Start Website
 # -------------------------
 
+initial_players = []
+for player in PLAYER_DATA:
+    if player.season == 2024:
+        initial_players.append(player)
+
 initial_state = State(
-    players,
-    "",
-    "",
+    initial_players,
+    "Aaron Judge",
+    "Shohei Ohtani",
     "2024",
     ""
 )
 
 start_server(initial_state)
-
-

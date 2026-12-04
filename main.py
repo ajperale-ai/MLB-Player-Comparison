@@ -85,6 +85,17 @@ PLAYER_DATA = (
     Player("Pete Alonso", 2023, 0.217, 46, 118, 0.318, 0.504, 0.821)
 )
 
+
+set_website_title("MLB Player Comparison")
+
+set_site_information(
+    author="Anthony Perales",
+    description="Compare statistics from different MLB players and seasons.",
+    sources="MLB statistics from Baseball Reference and MLB.com.",
+    planning=["CS1 Final Project Design.docx"],
+    links=["https://github.com/ajperale-ai/your-repository"]
+)
+
 hide_debug_information()
 set_website_framed(False)
 
@@ -443,3 +454,5 @@ initial_state = State(
 )
 
 start_server(initial_state)
+
+
